@@ -8,8 +8,11 @@ import {
   Loader2,
   LogOut,
   Users,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react'
+import { useGameSounds, useMuted } from '../hooks/useSound'
 import { useStore } from '../store'
 import { DIFFICULTY_META, type GameState } from '../types'
 import { ActionBar } from './ActionBar'
@@ -24,6 +27,9 @@ import { TurnTimer } from './TurnTimer'
 export function GameArena() {
   const { state, status, act, rematch, leave, pendingRoomId } = useStore()
   const [showLog, setShowLog] = useState(false)
+  const [muted, toggleMute] = useMuted()
+
+  useGameSounds(state)
 
   if (!state) {
     return <ConnectingScreen status={status} roomId={pendingRoomId} onCancel={leave} />
@@ -56,6 +62,14 @@ export function GameArena() {
               재연결 중
             </span>
           )}
+          <button
+            onClick={toggleMute}
+            className="rounded-lg border border-white/10 p-2 text-slate-300 transition hover:bg-white/10"
+            aria-label={muted ? '소리 켜기' : '소리 끄기'}
+            title={muted ? '소리 켜기' : '소리 끄기'}
+          >
+            {muted ? <VolumeX className="h-4 w-4 text-slate-500" /> : <Volume2 className="h-4 w-4" />}
+          </button>
           <button
             onClick={() => setShowLog((v) => !v)}
             className="rounded-lg border border-white/10 p-2 text-slate-300 transition hover:bg-white/10 lg:hidden"

@@ -13,7 +13,10 @@ import {
   Settings2,
   Spade,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
+import { useMuted } from '../hooks/useSound'
 import { useStore } from '../store'
 import { DIFFICULTY_META, type Difficulty } from '../types'
 import { RulesModal } from './RulesModal'
@@ -40,6 +43,7 @@ export function Lobby() {
 
   const { nickname, setNickname, options, setOptions, busy, startSingle, hostRoom, joinRoom } =
     useStore()
+  const [muted, toggleMute] = useMuted()
 
   return (
     <div className="felt felt-vignette relative min-h-full overflow-y-auto">
@@ -124,6 +128,18 @@ export function Lobby() {
                   >
                     <Settings2 className="h-4 w-4" />
                     게임 설정
+                  </button>
+                  <button
+                    onClick={toggleMute}
+                    className="btn-ghost !px-3 text-sm"
+                    aria-label={muted ? '소리 켜기' : '소리 끄기'}
+                    title={muted ? '소리 켜기' : '소리 끄기'}
+                  >
+                    {muted ? (
+                      <VolumeX className="h-4 w-4 text-slate-500" />
+                    ) : (
+                      <Volume2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
 

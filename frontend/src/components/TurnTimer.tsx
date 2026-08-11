@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { sound } from '../lib/sound'
 
 interface Props {
   /** 서버 기준 마감 시각(unix 초). null 이면 타이머 없음 */
@@ -12,6 +13,7 @@ export function TurnTimer({ deadline, serverTime, total }: Props) {
   // 서버-클라이언트 시계 차이를 피하려고, 남은 시간을 받은 뒤 로컬에서 센다.
   const startedAt = useRef(0)
   const initial = useRef(0)
+  const lastTick = useRef(-1)
   const [remaining, setRemaining] = useState(0)
 
   useEffect(() => {
@@ -21,11 +23,20 @@ export function TurnTimer({ deadline, serverTime, total }: Props) {
     }
     initial.current = Math.max(0, deadline - serverTime)
     startedAt.current = performance.now()
+    lastTick.current = -1
     setRemaining(initial.current)
 
     const id = window.setInterval(() => {
       const elapsed = (performance.now() - startedAt.current) / 1000
-      setRemaining(Math.max(0, initial.current - elapsed))
+      const left = Math.max(0, initial.current - elapsed)
+      setRemaining(left)
+
+      // 마지막 5초는 매초 초침 소리로 압박을 준다
+      const whole = Math.ceil(left)
+      if (whole <= 5 && whole >= 1 && whole !== lastTick.current) {
+        lastTick.current = whole
+        sound.play('tick')
+      }
     }, 100)
     return () => window.clearInterval(id)
   }, [deadline, serverTime])
