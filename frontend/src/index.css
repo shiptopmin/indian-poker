@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-table-800 text-slate-100 antialiased;
+    font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  /* 숫자는 폭이 고정되어야 칩 수가 흔들리지 않는다 */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* 카지노 테이블 배경 */
+  .felt {
+    background:
+      radial-gradient(120% 90% at 50% 45%, #0f4d38 0%, #0a3a2a 42%, #06251c 72%, #0b1220 100%);
+  }
+
+  .felt-vignette::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(90% 70% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+  }
+
+  /* 카드 뒷면 무늬 */
+  .card-back {
+    background-color: #111c33;
+    background-image:
+      repeating-linear-gradient(45deg, rgba(234, 179, 8, 0.14) 0 6px, transparent 6px 12px),
+      repeating-linear-gradient(-45deg, rgba(234, 179, 8, 0.1) 0 6px, transparent 6px 12px),
+      linear-gradient(160deg, #16233d 0%, #0d1526 100%);
+  }
+
+  .card-face {
+    background: linear-gradient(160deg, #fdfdf8 0%, #ecebe2 100%);
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold
+           transition-all duration-150 active:scale-[0.97] disabled:cursor-not-allowed
+           disabled:opacity-40 disabled:active:scale-100;
+  }
+
+  .btn-gold {
+    @apply btn bg-gradient-to-b from-gold-400 to-gold-600 text-slate-900 shadow-gold
+           hover:from-gold-400 hover:to-gold-500;
+  }
+
+  .btn-ghost {
+    @apply btn border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10;
+  }
+
+  .btn-danger {
+    @apply btn border border-rose-500/40 bg-rose-950/60 text-rose-200 hover:bg-rose-900/70;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-white/10 bg-slate-950/55 backdrop-blur-sm;
+  }
+
+  .gold-text {
+    background: linear-gradient(180deg, #fde68a 0%, #eab308 55%, #a16207 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* 스크롤바 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(234, 179, 8, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
