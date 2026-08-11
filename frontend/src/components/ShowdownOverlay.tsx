@@ -20,8 +20,13 @@ export function ShowdownOverlay({ state }: { state: GameState }) {
     headline = '무승부'
     tone = 'text-slate-200'
   } else if (result.type === 'fold') {
-    headline = result.folder === me ? '다이 — 팟을 넘겼습니다' : '상대가 다이했습니다'
-    tone = result.folder === me ? 'text-rose-300' : 'text-emerald-300'
+    if (result.penalty > 0) {
+      headline = result.folder === me ? '하필 10이었습니다' : '상대는 10을 들고 있었습니다'
+      tone = result.folder === me ? 'text-rose-400' : 'text-gold-400'
+    } else {
+      headline = result.folder === me ? '다이 — 팟을 넘겼습니다' : '상대가 다이했습니다'
+      tone = result.folder === me ? 'text-rose-300' : 'text-emerald-300'
+    }
   } else {
     headline = iWon ? '승리' : '패배'
     tone = iWon ? 'text-gold-400' : 'text-rose-300'
@@ -56,10 +61,10 @@ export function ShowdownOverlay({ state }: { state: GameState }) {
               <div className="flex flex-col items-center gap-2">
                 <PlayingCard
                   value={result.cards[opp]}
-                  faceDown={!result.revealed}
+                  faceDown={result.cards[opp] === null}
                   size="md"
-                  highlight={result.winner === opp}
-                  dimmed={result.winner === me}
+                  highlight={result.winner === opp || oppPenalty}
+                  dimmed={result.winner === me && !oppPenalty}
                 />
                 <span className="text-xs text-slate-400">{state.names[opp]}</span>
                 {oppPenalty && <PenaltyBadge amount={result.penalty} />}
@@ -70,20 +75,26 @@ export function ShowdownOverlay({ state }: { state: GameState }) {
               <div className="flex flex-col items-center gap-2">
                 <PlayingCard
                   value={result.cards[me]}
-                  faceDown={!result.revealed}
+                  faceDown={result.cards[me] === null}
                   size="md"
-                  highlight={result.winner === me}
-                  dimmed={result.winner === opp}
+                  highlight={result.winner === me || myPenalty}
+                  dimmed={result.winner === opp && !myPenalty}
                 />
                 <span className="text-xs text-gold-400">나</span>
                 {myPenalty && <PenaltyBadge amount={result.penalty} />}
               </div>
             </div>
 
-            {!result.revealed && (
-              <p className="mb-4 text-xs text-slate-500">
-                다이로 끝난 라운드의 카드는 양쪽 모두에게 공개되지 않습니다.
+            {result.penalty > 0 ? (
+              <p className="mb-4 text-xs leading-relaxed text-rose-300/80">
+                벌칙으로 정체가 드러난 <b>10</b> 카드만 공개됩니다. 남은 카드 계산에도 반영됩니다.
               </p>
+            ) : (
+              !result.revealed && (
+                <p className="mb-4 text-xs text-slate-500">
+                  다이로 끝난 라운드의 카드는 양쪽 모두에게 공개되지 않습니다.
+                </p>
+              )
             )}
 
             <motion.div

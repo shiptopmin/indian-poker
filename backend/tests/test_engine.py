@@ -84,7 +84,7 @@ def test_penalty_capped_by_remaining_chips():
 
 def test_folded_cards_stay_hidden():
     engine = make_engine()
-    start(engine, card_a=10, card_b=3)
+    start(engine, card_a=9, card_b=3)
     engine.turn = 0
     engine.apply_action(0, Action.DIE.value)
 
@@ -92,6 +92,29 @@ def test_folded_cards_stay_hidden():
     assert engine.last_result["cards"] == [None, None]
     # 다이로 끝난 라운드는 카운팅에 반영되지 않는다
     assert sum(engine.revealed.values()) == 0
+
+
+def test_ten_penalty_reveals_only_the_folded_card():
+    """벌칙으로 정체가 드러난 10만 공개하고, 상대 카드는 계속 숨긴다."""
+    engine = make_engine()
+    start(engine, card_a=10, card_b=3)
+    engine.turn = 0
+    engine.apply_action(0, Action.DIE.value)
+
+    result = engine.last_result
+    assert result["penalty"] == 10
+    assert result["penaltyRevealed"] is True
+    assert result["revealed"] is False        # 쇼다운은 아니다
+    assert result["cards"] == [10, None]      # 벌칙을 문 쪽만 공개
+    # 공개된 10은 카운팅에도 반영된다
+    assert engine.revealed[10] == 1
+    assert sum(engine.revealed.values()) == 1
+
+    # 양쪽 화면에서 실제로 10만 보이는지 확인
+    v0 = engine.view(0)
+    assert v0["myCard"] == 10 and v0["opponentCard"] is None
+    v1 = engine.view(1)
+    assert v1["myCard"] is None and v1["opponentCard"] == 10
 
 
 # ---------------------------------------------------------------------- #

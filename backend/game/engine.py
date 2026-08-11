@@ -294,14 +294,23 @@ class GameEngine:
 
         self._log("result", f"{self.names[winner]} 님이 {won}칩을 가져갑니다.", seat=winner, amount=won)
 
+        # 다이로 끝난 라운드는 양측 카드 비공개.
+        # 단 10 벌칙이 발동하면 칩이 실제로 오가면서 정체가 이미 드러나므로,
+        # 해당 카드만 공개하고 카운팅 정보에도 반영한다.
+        cards: List[Optional[int]] = [None, None]
+        if penalty > 0:
+            cards[folder] = self.cards[folder]
+            self.revealed[self.cfg.penalty_card] += 1
+
         self.last_result = {
             "type": "fold",
             "winner": winner,
             "folder": folder,
             "potWon": won,
             "penalty": penalty,
-            "revealed": False,
-            "cards": [None, None],  # 다이로 끝난 라운드는 양측 카드 비공개
+            "revealed": False,          # 쇼다운으로 양측이 공개된 라운드인지
+            "penaltyRevealed": penalty > 0,
+            "cards": cards,
             "draw": False,
         }
         self.first_player = winner
@@ -416,14 +425,15 @@ class GameEngine:
         핵심: 자기 카드 값은 절대 담기지 않는다. (쇼다운으로 공개된 경우만 예외)
         """
         opp = 1 - seat
-        reveal = bool(self.last_result and self.last_result.get("revealed"))
 
         # 인디언 포커: 상대 카드는 보이고, 내 카드는 안 보인다.
+        # 라운드가 끝난 뒤에는 last_result 가 공개하기로 한 카드만 내려간다.
+        # (쇼다운은 양쪽 전부, 10 벌칙 다이는 벌칙을 문 쪽만, 그 외 다이는 없음)
         opponent_card: Optional[int] = None
         my_card: Optional[int] = None
         if self.phase == Phase.BETTING:
             opponent_card = self.cards[opp]
-        elif reveal and self.last_result:
+        elif self.last_result:
             cards = self.last_result["cards"]
             my_card, opponent_card = cards[seat], cards[opp]
 

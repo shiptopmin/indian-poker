@@ -48,8 +48,8 @@ export function CountingPanel({ state }: { state: GameState }) {
       </div>
 
       <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-        쇼다운으로 공개된 카드와 지금 보이는 상대 카드를 제외한 분포입니다. 다이로 끝난 라운드의
-        카드는 반영되지 않습니다.
+        지금까지 공개된 카드와 눈앞의 상대 카드를 제외한 분포입니다. 쇼다운으로 공개된 카드와
+        10 벌칙으로 드러난 카드만 반영되며, 그냥 다이로 끝난 라운드의 카드는 반영되지 않습니다.
       </p>
     </div>
   )
