@@ -40,7 +40,7 @@ interface Store {
   leave: () => void
 }
 
-export const useStore = create<Store>((set, get) => {
+const useStoreImpl = create<Store>((set, get) => {
   const connect = (url: string, roomId: string | null) => {
     socket?.close()
     socket = new GameSocket(url, {
@@ -157,3 +157,11 @@ export const useStore = create<Store>((set, get) => {
     },
   }
 })
+
+export const useStore = useStoreImpl
+
+// 개발 모드에서만 콘솔/자동화로 스토어를 조작할 수 있게 노출한다.
+// 프로덕션 번들에서는 이 블록이 통째로 제거된다.
+if (import.meta.env.DEV) {
+  ;(window as unknown as Record<string, unknown>).__gameStore = useStoreImpl
+}

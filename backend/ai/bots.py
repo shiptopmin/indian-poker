@@ -205,11 +205,17 @@ class GeniusBot(BaseBot):
     difficulty = "genius"
     think_range = (1.0, 2.0)
 
+    # 같은 기대값이면 작은 베팅을 고르게 하는 리스크 프리미엄.
+    # 이게 없으면 승률 5:5 부근에서 베팅 사이즈에 대해 EV가 평평해져
+    # 폴드 에퀴티만 보고 매번 올인하게 되고, 실력 우위가 동전 던지기로 바뀐다.
+    RISK_PREMIUM = 0.06
+
     def decide(self, engine: GameEngine) -> Tuple[str, int]:
         ctx = self.context(engine)
         pot = ctx["pot"]
         to_call = ctx["toCall"]
         max_raise = ctx["maxRaise"]
+        my_chips = ctx["myChips"]
         p_win, p_draw, p_lose = ctx["pWin"], ctx["pDraw"], ctx["pLose"]
         penalty = engine.cfg.penalty_chips
 
@@ -217,7 +223,7 @@ class GeniusBot(BaseBot):
             self.model.note_faced_aggression()
 
         # ---- 다이: 이미 넣은 칩은 매몰비용. 남는 건 10 벌칙 리스크뿐. ----
-        ev_die = -ctx["pTen"] * min(penalty, ctx["myChips"])
+        ev_die = -ctx["pTen"] * min(penalty, my_chips)
 
         # ---- 콜(또는 체크) ----
         ev_call = p_win * pot - p_lose * to_call + p_draw * (pot - to_call) / 2
@@ -226,91 +232,94 @@ class GeniusBot(BaseBot):
         if ev_die > best_ev:
             best_action, best_amount, best_ev = Action.DIE.value, 0, ev_die
 
-        # ---- 베팅/레이즈: 폴드 에퀴티까지 포함해 사이즈별로 비교 ----
+        # ---- 켈리 기준 리스크 한도 ----
+        # 우위(edge)가 큰 만큼만 스택을 건다. 근소한 우위로 올인하지 않게 하는 장치.
+        edge = clamp(p_win - p_lose, 0.08, 0.85)
+        risk_cap = max(1, int(round(my_chips * edge)))
+
+        # ---- 베팅/레이즈: 사이즈별 기대값 비교 ----
         if max_raise >= 1:
-            for raise_by in self._candidate_sizes(pot, to_call, max_raise):
-                a = to_call + raise_by            # 내가 추가로 넣는 총 칩
-                d = a - to_call                   # 상대가 콜하려면 더 넣어야 하는 칩
-                f = self._fold_equity(engine, ctx, a, d)
-
-                # 상대가 다이 → 팟 획득. 상대가 10을 들고 있었다면 벌칙 10칩까지.
-                gain_fold = pot + (penalty if ctx["opponentCard"] == penalty else 0)
-                ev_showdown = (
-                    p_win * (pot + a - to_call)
-                    - p_lose * a
-                    + p_draw * (pot - to_call) / 2
-                )
-                ev_bet = f * gain_fold + (1 - f) * ev_showdown
-
+            cap = min(max_raise, risk_cap)
+            for raise_by in self._candidate_sizes(pot, cap):
+                ev_bet = self._bet_ev(engine, ctx, raise_by)
                 if ev_bet > best_ev + 1e-9:
                     best_action, best_amount, best_ev = Action.BET.value, raise_by, ev_bet
 
-        # ---- 심리전 보정: 상대 카드가 낮을 때(1~3) 가끔 과감하게 밀어붙인다 ----
+        # ---- 심리전: 상대 카드가 낮을 때(1~3) 가끔 한 단계 더 밀어붙인다 ----
         if (
-            best_action != Action.BET.value
-            and max_raise >= 1
+            max_raise >= 1
             and ctx["opponentCard"] <= 3
-            and self.rng.random() < 0.25 + 0.35 * self.model.fold_tendency
+            and best_action != Action.DIE.value
+            and self.rng.random() < 0.2 + 0.3 * self.model.fold_tendency
         ):
-            return Action.BET.value, min(max_raise, max(1, int(round(pot * 0.75))))
-
-        # ---- 상대 카드가 10이면 쇼다운으로는 못 이긴다. 저렴하면 다이. ----
-        if ctx["opponentCard"] == penalty and best_action == Action.CALL.value and to_call > 0:
-            if ev_die > ev_call - 0.5:
-                return Action.DIE.value, 0
+            push = min(max_raise, max(1, int(round(pot * 0.75))))
+            if push > best_amount:
+                return Action.BET.value, push
 
         return best_action, best_amount
 
     # ------------------------------------------------------------------ #
-    def _candidate_sizes(self, pot: int, to_call: int, max_raise: int) -> List[int]:
-        raw = [1, max(1, pot // 2), max(1, pot), max(1, pot * 2), max_raise]
-        sizes = sorted({min(max_raise, s) for s in raw if 1 <= min(max_raise, s)})
-        return sizes
+    def _candidate_sizes(self, pot: int, cap: int) -> List[int]:
+        if cap < 1:
+            return []
+        raw = [1, max(1, pot // 3), max(1, pot // 2), max(1, pot), cap]
+        return sorted({min(cap, s) for s in raw if min(cap, s) >= 1})
 
-    def _fold_equity(
-        self, engine: GameEngine, ctx: Dict[str, Any], a: int, d: int
-    ) -> float:
-        """내가 a칩을 넣었을 때 상대가 다이할 확률 추정.
+    def _bet_ev(self, engine: GameEngine, ctx: Dict[str, Any], raise_by: int) -> float:
+        """raise_by 만큼 올렸을 때의 기대 칩 증감.
 
-        핵심: 상대는 **내 카드**를 본다. 나는 내 카드를 모르므로,
-        내 카드의 사전분포 위에서 상대의 폴드 확률을 기대값으로 적분한다.
+        핵심: 상대는 **내 카드를 보고** 폴드 여부를 정한다.
+        따라서 "상대가 콜했다"는 사실은 "내 카드가 낮다"는 정보와 얽혀 있다.
+        폴드 확률과 내 승률을 따로 곱하면 이 상관을 무시해 베팅 기대값이
+        크게 과대평가되므로, 내 카드 후보마다 따로 계산해 합산한다.
         """
-        if d <= 0:
-            return 0.0
-
         counts: Dict[int, int] = ctx["counts"]
         total = sum(counts.values())
         if total <= 0:
-            return 0.0
+            return float("-inf")
 
-        pot_after = ctx["pot"] + a
-        pot_odds = d / (pot_after + d) if (pot_after + d) > 0 else 1.0
+        pot = ctx["pot"]
+        to_call = ctx["toCall"]
+        a = to_call + raise_by     # 내가 추가로 넣는 총 칩
+        d = raise_by               # 상대가 콜하려면 더 넣어야 하는 칩
+        opponent_card = ctx["opponentCard"]
+        penalty = engine.cfg.penalty_chips
 
-        # 상대가 다이할 때 감수하는 10 벌칙 리스크 (상대도 자기 카드를 모른다)
+        gain_fold = pot + (penalty if opponent_card == penalty else 0)
+
+        # 상대가 자기 카드에 대해 갖는 분포 (상대도 자기 카드는 못 본다)
         opp_counts = engine.unseen_counts(None)
-        opp_ten_risk = probability_of(opp_counts, engine.cfg.penalty_chips)
-        penalty_deterrent = opp_ten_risk * engine.cfg.penalty_chips / max(1, pot_after + d)
+        opp_ten_risk = probability_of(opp_counts, penalty)
 
-        tendency = self.model.fold_tendency
-        expected_fold = 0.0
+        pot_after = pot + a
+        pot_odds = d / (pot_after + d) if (pot_after + d) > 0 else 1.0
+        deterrent = opp_ten_risk * penalty / max(1, pot_after + d)
+        tendency = clamp(0.5 + 1.5 * self.model.fold_tendency, 0.3, 1.8)
 
+        ev = 0.0
         for my_card, n in counts.items():
             if n <= 0:
                 continue
             p_my_card = n / total
-            # 상대 입장: 내 카드 my_card 를 보고 자기 승률을 계산
+
+            # 상대 입장: 내 카드를 보고 자기 승률을 계산한다
             opp_view = dict(opp_counts)
             opp_view[my_card] = max(0, opp_view[my_card] - 1)
             opp_win, opp_draw, _ = split_probabilities(opp_view, my_card)
             opp_equity = opp_win + 0.5 * opp_draw
 
-            margin = pot_odds - opp_equity - penalty_deterrent
-            base = sigmoid(6.0 * margin)
-            expected_fold += p_my_card * base
+            f = clamp(sigmoid(6.0 * (pot_odds - opp_equity - deterrent)) * tendency, 0.0, 0.92)
 
-        # 학습한 상대 성향 반영 (기준선 0.33 에서 배율 1.0)
-        adjusted = expected_fold * clamp(0.5 + 1.5 * tendency, 0.3, 1.8)
-        return clamp(adjusted, 0.0, 0.92)
+            if my_card > opponent_card:
+                showdown = pot + a - to_call
+            elif my_card < opponent_card:
+                showdown = -a
+            else:
+                showdown = (pot - to_call) / 2
+
+            ev += p_my_card * (f * gain_fold + (1 - f) * showdown)
+
+        return ev - self.RISK_PREMIUM * a
 
 
 # ---------------------------------------------------------------------- #

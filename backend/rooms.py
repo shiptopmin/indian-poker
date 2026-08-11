@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import random
 import secrets
 import time
@@ -25,9 +26,13 @@ log = logging.getLogger("indian-poker")
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 혼동되는 I/O/0/1 제외
 ROOM_CODE_LENGTH = 6
 
-ROUND_BREAK_SECONDS = 3.0          # 라운드 결과를 보여주는 시간
+ROUND_BREAK_SECONDS = float(os.getenv("ROUND_BREAK_SECONDS", "3"))  # 라운드 결과 표시 시간
 DISCONNECT_GRACE_SECONDS = 60.0    # 재접속 유예
 ROOM_IDLE_TTL_SECONDS = 60 * 60    # 빈 방 정리 기준
+
+# AI 가 "생각하는" 시간의 배율. 0 이면 즉답한다.
+# 자동화 테스트에서 AI_THINK_SCALE=0 으로 두면 한 판을 순식간에 돌릴 수 있다.
+AI_THINK_SCALE = max(0.0, float(os.getenv("AI_THINK_SCALE", "1")))
 
 
 def new_room_code() -> str:
@@ -254,7 +259,7 @@ class GameSession:
             if turn_seat.is_bot:
                 self.deadline = None
                 await self.broadcast()
-                delay = self.bot.think_time() if self.bot else 1.0
+                delay = (self.bot.think_time() if self.bot else 1.0) * AI_THINK_SCALE
                 self._pending = asyncio.create_task(self._delayed(delay, self._bot_move))
             else:
                 self.deadline = time.time() + self.config.turn_seconds
@@ -324,7 +329,9 @@ class GameSession:
     async def handle_action(self, seat: Seat, action: str, amount: int) -> None:
         async with self._lock:
             if self.engine.phase != Phase.BETTING:
-                await self.send_error(seat, "지금은 액션할 수 없습니다.")
+                # 이미 국면이 넘어간 뒤 도착한 액션(더블 클릭, 타임아웃과의 경합 등).
+                # 오류 토스트를 띄우는 대신 조용히 최신 상태로 재동기화한다.
+                await self.send_to(seat, self.payload_for(seat))
                 return
             if self.engine.turn != seat.index:
                 await self.send_error(seat, "상대방의 차례입니다.")
