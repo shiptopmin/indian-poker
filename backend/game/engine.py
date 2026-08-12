@@ -45,6 +45,8 @@ class GameConfig:
     penalty_card: int = 10       # 벌칙 대상 카드
     penalty_chips: int = 10      # 벌칙 칩
     turn_seconds: int = 30       # 턴 제한 시간
+    # 카운팅 보조 표시. 끄면 남은 카드 분포도, 로그의 카드 숫자도 내려보내지 않는다.
+    show_counting: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -54,6 +56,7 @@ class GameConfig:
             "penaltyCard": self.penalty_card,
             "penaltyChips": self.penalty_chips,
             "turnSeconds": self.turn_seconds,
+            "showCounting": self.show_counting,
         }
 
 
@@ -74,9 +77,14 @@ class GameEngine:
         self.pot: int = 0
 
         self.deck: List[int] = []
-        # 쇼다운으로 "공개된" 카드만 기록한다. 다이로 끝난 라운드의 카드는
-        # 양측 모두에게 비공개이므로 카운팅에 반영하지 않는다.
-        self.revealed: Counter = Counter()
+        # 좌석별 관측 기록: 그 좌석이 "실제로 눈으로 본" 카드의 누적.
+        # 인디언 포커는 두 사람이 아는 정보가 애초에 다르므로 공유 카운터로는 표현할 수 없다.
+        #   - 매 라운드: 상대 카드를 본다
+        #   - 쇼다운: 자기 카드까지 알게 된다
+        #   - 10 벌칙 다이: 다이한 쪽이 자기 카드가 10이었음을 알게 된다
+        # 진행 중인 라운드는 담지 않는다. (담으면 AI 가 상대 기록의 빈자리로
+        #  자기 카드를 역산할 수 있어 반칙이 된다)
+        self.seen: List[Counter] = [Counter(), Counter()]
 
         self.phase: Phase = Phase.WAITING
         self.round_no: int = 0
@@ -88,6 +96,7 @@ class GameEngine:
         self.winner: Optional[int] = None
         self.last_result: Optional[Dict[str, Any]] = None
         self.log: List[Dict[str, Any]] = []
+        self._log_seq: int = 0   # 로그를 잘라내도 계속 증가하는 일련번호
         self.stats: Dict[str, Any] = {
             "rounds": 0,
             "showdowns": 0,
@@ -105,8 +114,10 @@ class GameEngine:
     def _reshuffle(self) -> None:
         self.deck = list(DECK_TEMPLATE)
         self.rng.shuffle(self.deck)
-        self.revealed.clear()
-        self._log("system", "덱을 새로 섞었습니다. (20장)")
+        for counter in self.seen:
+            counter.clear()
+        suffix = " (20장)" if self.cfg.show_counting else ""
+        self._log("system", f"덱을 새로 섞었습니다.{suffix}")
 
     # ------------------------------------------------------------------ #
     # 로그
@@ -116,8 +127,11 @@ class GameEngine:
         self._log("system", text, seat=seat)
 
     def _log(self, kind: str, text: str, seat: Optional[int] = None, **extra: Any) -> None:
+        # 잘라내도 절대 되돌아가지 않는 일련번호. 클라이언트가 "새 로그"를
+        # 판별하는 기준이라, len(self.log) 를 쓰면 잘린 뒤부터 값이 고정돼 버린다.
+        self._log_seq += 1
         entry: Dict[str, Any] = {
-            "id": len(self.log),
+            "id": self._log_seq,
             "kind": kind,
             "text": text,
             "seat": seat,
@@ -284,9 +298,12 @@ class GameEngine:
             self.chips[folder] -= penalty
             self.chips[winner] += penalty
             self.stats["penalties"][folder] += penalty
+            card_name = (
+                f"{self.cfg.penalty_card} 카드" if self.cfg.show_counting else "최대 카드"
+            )
             self._log(
                 "penalty",
-                f"벌칙! {self.names[folder]} 님이 {self.cfg.penalty_card} 카드를 들고 다이하여 "
+                f"벌칙! {self.names[folder]} 님이 {card_name}를 들고 다이하여 "
                 f"{penalty}칩을 추가로 지불했습니다.",
                 seat=folder,
                 amount=penalty,
@@ -294,13 +311,17 @@ class GameEngine:
 
         self._log("result", f"{self.names[winner]} 님이 {won}칩을 가져갑니다.", seat=winner, amount=won)
 
+        # 관측 기록: 각자 상대 카드는 이번 라운드 내내 보고 있었다.
+        self.seen[0][self.cards[1]] += 1
+        self.seen[1][self.cards[0]] += 1
+
         # 다이로 끝난 라운드는 양측 카드 비공개.
         # 단 10 벌칙이 발동하면 칩이 실제로 오가면서 정체가 이미 드러나므로,
-        # 해당 카드만 공개하고 카운팅 정보에도 반영한다.
+        # 해당 카드만 공개한다. (다이한 쪽은 그제야 자기 카드를 알게 된다)
         cards: List[Optional[int]] = [None, None]
         if penalty > 0:
             cards[folder] = self.cards[folder]
-            self.revealed[self.cfg.penalty_card] += 1
+            self.seen[folder][self.cfg.penalty_card] += 1
 
         self.last_result = {
             "type": "fold",
@@ -320,12 +341,18 @@ class GameEngine:
         a, b = self.cards[0], self.cards[1]
         assert a is not None and b is not None
 
-        # 공개된 카드만 카운팅 정보에 반영
-        self.revealed[a] += 1
-        self.revealed[b] += 1
+        # 쇼다운이면 양쪽 모두 두 장을 다 알게 된다
+        for seat in (0, 1):
+            self.seen[seat][a] += 1
+            self.seen[seat][b] += 1
         self.stats["showdowns"] += 1
 
-        self._log("showdown", f"쇼다운! {self.names[0]}: {a}  vs  {self.names[1]}: {b}", a=a, b=b)
+        if self.cfg.show_counting:
+            text = f"쇼다운! {self.names[0]}: {a}  vs  {self.names[1]}: {b}"
+        else:
+            # 카운팅을 끄면 기록에 숫자를 남기지 않는다. 카드는 화면에서 잠깐 보고 외워야 한다.
+            text = "쇼다운! 카드를 공개합니다."
+        self._log("showdown", text)
 
         if a == b:
             self._log(
@@ -406,17 +433,24 @@ class GameEngine:
     # ------------------------------------------------------------------ #
     # 직렬화 (좌석별 개인화)
     # ------------------------------------------------------------------ #
-    def unseen_counts(self, known_opponent_card: Optional[int]) -> Dict[int, int]:
-        """특정 좌석 관점에서 아직 정체를 모르는 카드의 분포.
+    def unseen_counts(self, seat: int, include_current: bool = True) -> Dict[int, int]:
+        """`seat` 관점에서 아직 정체를 모르는 카드의 분포.
 
-        전체 20장 - 쇼다운으로 공개된 카드 - 지금 보이는 상대 카드.
-        자기 카드의 사전확률 분포로 그대로 사용할 수 있다.
+        전체 20장에서 그 좌석이 지금까지 본 카드를 뺀다.
+        `include_current` 가 True 면 지금 눈앞에 보이는 상대 카드까지 뺀다.
+        결과는 그 좌석의 "내 카드" 사전확률 분포로 그대로 쓸 수 있다.
+
+        AI 가 상대의 관점을 추정할 때는 `include_current=False` 로 불러야 한다.
+        진행 중인 라운드에서 상대가 보고 있는 카드는 AI 자신의 카드인데,
+        그건 AI 가 알아서는 안 되는 정보이기 때문이다.
         """
         counts = dict(FULL_COUNTS)
-        for value, n in self.revealed.items():
+        for value, n in self.seen[seat].items():
             counts[value] = max(0, counts[value] - n)
-        if known_opponent_card is not None:
-            counts[known_opponent_card] = max(0, counts[known_opponent_card] - 1)
+        if include_current and self.phase == Phase.BETTING:
+            opponent_card = self.cards[1 - seat]
+            if opponent_card is not None:
+                counts[opponent_card] = max(0, counts[opponent_card] - 1)
         return counts
 
     def view(self, seat: int, deadline: Optional[float] = None) -> Dict[str, Any]:
@@ -458,11 +492,15 @@ class GameEngine:
             "raisesUsed": self.raises_used,
             "maxRaises": self.cfg.max_raises,
             "legalActions": self.legal_actions(seat),
-            "deckRemaining": len(self.deck),
-            "revealedCounts": {str(k): v for k, v in sorted(self.revealed.items())},
-            "unseenCounts": {
-                str(k): v for k, v in sorted(self.unseen_counts(opponent_card if self.phase == Phase.BETTING else None).items())
-            },
+            # 카운팅을 끄면 아예 내려보내지 않는다. 화면에서만 가리면
+            # 개발자 도구로 볼 수 있어서 끄는 의미가 없다.
+            "showCounting": self.cfg.show_counting,
+            "deckRemaining": len(self.deck) if self.cfg.show_counting else None,
+            "unseenCounts": (
+                {str(k): v for k, v in sorted(self.unseen_counts(seat).items())}
+                if self.cfg.show_counting
+                else None
+            ),
             "lastResult": self.last_result,
             "winner": self.winner,
             "log": self.log[-40:],

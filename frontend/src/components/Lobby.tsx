@@ -185,6 +185,16 @@ export function Lobby() {
                           step={5}
                           onChange={(v) => setOptions({ turnSeconds: v })}
                         />
+                        <ToggleField
+                          label="카드 카운팅 표시"
+                          hint={
+                            options.showCounting
+                              ? '남은 카드 분포를 보여줍니다. 진행 기록에도 카드 숫자가 남습니다.'
+                              : '아무것도 보여주지 않습니다. 쇼다운 때 잠깐 보이는 카드를 직접 외워야 합니다.'
+                          }
+                          value={options.showCounting}
+                          onChange={(v) => setOptions({ showCounting: v })}
+                        />
                         <p className="text-xs text-slate-500">
                           멀티플레이에서는 <b className="text-slate-300">방을 만든 사람</b>의 설정이
                           적용됩니다.
@@ -385,6 +395,41 @@ function NumberField({
         className="w-full accent-gold-500"
       />
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+    </div>
+  )
+}
+
+function ToggleField({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string
+  hint?: string
+  value: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <div>
+      <button
+        onClick={() => onChange(!value)}
+        className="flex w-full items-center justify-between gap-3 text-left"
+      >
+        <span className="text-sm font-semibold text-slate-200">{label}</span>
+        <span
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+            value ? 'bg-gold-500' : 'bg-white/15'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+              value ? 'translate-x-[22px]' : 'translate-x-0.5'
+            }`}
+          />
+        </span>
+      </button>
+      {hint && <p className="mt-1 text-xs leading-relaxed text-slate-500">{hint}</p>}
     </div>
   )
 }

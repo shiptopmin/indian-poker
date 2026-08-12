@@ -187,6 +187,12 @@ class GameSession:
                 "roomId": self.room_id,
                 "mode": self.mode,
                 "difficulty": self.difficulty if self.mode == "single" else None,
+                # AI 성격은 게임이 끝난 뒤에만 알려준다. 진행 중에 알면 심리전이 깨진다.
+                "opponentPersona": (
+                    self.bot.persona_info()
+                    if self.bot is not None and self.engine.phase == Phase.GAME_OVER
+                    else None
+                ),
                 "serverTime": time.time(),
                 "seats": [
                     {
@@ -305,6 +311,8 @@ class GameSession:
         except ActionError:
             # 방어적 폴백: 무조건 합법인 콜/체크
             self.engine.apply_action(self.bot.seat, Action.CALL.value, 0)
+        if self.engine.phase == Phase.ROUND_END:
+            self.bot.on_round_end(self.engine)
         await self.advance()
 
     async def _turn_timeout(self) -> None:
@@ -347,6 +355,8 @@ class GameSession:
 
             if self.bot is not None:
                 self.bot.observe(action, was_facing_bet)
+                if self.engine.phase == Phase.ROUND_END:
+                    self.bot.on_round_end(self.engine)
 
             self.last_active = time.time()
             await self.advance()

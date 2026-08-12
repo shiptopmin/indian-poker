@@ -175,6 +175,7 @@ export function buildSingleUrl(
     ante: String(options.ante),
     maxRaises: String(options.maxRaises),
     turnSeconds: String(options.turnSeconds),
+    showCounting: String(options.showCounting),
   })
   return `${WS_URL}/ws/single?${params.toString()}`
 }

@@ -8,6 +8,20 @@ export function CountingPanel({ state }: { state: GameState }) {
   const numbers = Array.from({ length: 10 }, (_, i) => i + 1)
   const unseen = state.unseenCounts
 
+  // 카운팅 표시를 끈 판에서는 서버가 데이터를 아예 보내지 않는다.
+  if (!state.showCounting || !unseen) {
+    return (
+      <div className="rounded-xl border border-white/10 bg-black/35 p-3">
+        <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-600">
+          카드 카운팅 · 비공개
+        </div>
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          이 판은 보조 표시가 꺼져 있습니다. 쇼다운 때 잠깐 보이는 카드를 직접 기억해야 합니다.
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-xl border border-white/10 bg-black/35 p-3">
       <div className="mb-2 flex items-baseline justify-between">

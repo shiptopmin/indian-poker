@@ -58,6 +58,11 @@ export function useGameSounds(state: GameState | null): void {
       lastIdRef.current = newestId
       return
     }
+    // 재대결하면 서버가 엔진을 새로 만들어 id 가 1부터 다시 시작한다.
+    // 기준을 갱신하지 않으면 "새 로그 없음"으로 판단해 소리가 영영 멎는다.
+    if (newestId < lastIdRef.current) {
+      lastIdRef.current = 0
+    }
     if (newestId <= lastIdRef.current) return
 
     const fresh = log.filter((entry) => entry.id > lastIdRef.current!)

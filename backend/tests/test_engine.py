@@ -90,8 +90,6 @@ def test_folded_cards_stay_hidden():
 
     assert engine.last_result["revealed"] is False
     assert engine.last_result["cards"] == [None, None]
-    # 다이로 끝난 라운드는 카운팅에 반영되지 않는다
-    assert sum(engine.revealed.values()) == 0
 
 
 def test_ten_penalty_reveals_only_the_folded_card():
@@ -106,15 +104,149 @@ def test_ten_penalty_reveals_only_the_folded_card():
     assert result["penaltyRevealed"] is True
     assert result["revealed"] is False        # 쇼다운은 아니다
     assert result["cards"] == [10, None]      # 벌칙을 문 쪽만 공개
-    # 공개된 10은 카운팅에도 반영된다
-    assert engine.revealed[10] == 1
-    assert sum(engine.revealed.values()) == 1
 
     # 양쪽 화면에서 실제로 10만 보이는지 확인
     v0 = engine.view(0)
     assert v0["myCard"] == 10 and v0["opponentCard"] is None
     v1 = engine.view(1)
     assert v1["myCard"] is None and v1["opponentCard"] == 10
+
+
+# ---------------------------------------------------------------------- #
+# 좌석별 관측 기록 (카드 카운팅)
+# ---------------------------------------------------------------------- #
+def test_each_seat_records_the_opponent_card_even_on_fold():
+    """다이로 끝나도 각자 '눈으로 본' 상대 카드는 기억한다."""
+    engine = make_engine()
+    start(engine, card_a=9, card_b=3)
+    engine.turn = 0
+    engine.apply_action(0, Action.DIE.value)
+
+    # 0번은 상대의 3을, 1번은 상대의 9를 봤다. 자기 카드는 여전히 모른다.
+    assert engine.seen[0] == {3: 1}
+    assert engine.seen[1] == {9: 1}
+
+
+def test_ten_penalty_teaches_the_folder_their_own_card():
+    engine = make_engine()
+    start(engine, card_a=10, card_b=3)
+    engine.turn = 0
+    engine.apply_action(0, Action.DIE.value)
+
+    # 0번: 상대의 3 + 벌칙으로 드러난 자기 10
+    assert engine.seen[0] == {3: 1, 10: 1}
+    # 1번: 상대의 10 (원래 보고 있었다)
+    assert engine.seen[1] == {10: 1}
+
+
+def test_showdown_teaches_both_cards_to_both_seats():
+    engine = make_engine()
+    start(engine, card_a=4, card_b=9)
+    engine.turn = 0
+    engine.apply_action(0, Action.CALL.value)
+    engine.apply_action(1, Action.CALL.value)
+
+    assert engine.seen[0] == {4: 1, 9: 1}
+    assert engine.seen[1] == {4: 1, 9: 1}
+
+
+def test_unseen_counts_are_per_seat():
+    engine = make_engine()
+    engine.seen[0].update([7, 7, 2])
+    engine.seen[1].update([1])
+    engine.cards = [5, 3]
+    engine.phase = Phase.BETTING
+
+    # 0번 관점: 본 카드 3장 + 눈앞의 상대 카드(3) 제외
+    counts0 = engine.unseen_counts(0)
+    assert counts0[7] == 0 and counts0[2] == 1 and counts0[3] == 1
+    assert sum(counts0.values()) == 20 - 3 - 1
+
+    # 1번 관점: 본 카드 1장 + 눈앞의 상대 카드(5) 제외
+    counts1 = engine.unseen_counts(1)
+    assert counts1[1] == 1 and counts1[5] == 1
+    assert sum(counts1.values()) == 20 - 1 - 1
+
+    # include_current=False 면 진행 중인 라운드는 빼지 않는다
+    assert sum(engine.unseen_counts(1, include_current=False).values()) == 20 - 1
+
+
+def test_reshuffle_clears_both_seats():
+    engine = make_engine(start_chips=500)
+    engine.seen[0].update([1, 2])
+    engine.seen[1].update([3])
+    engine.deck = [4]
+    engine.start_round()
+    assert sum(engine.seen[0].values()) == 0
+    assert sum(engine.seen[1].values()) == 0
+
+
+# ---------------------------------------------------------------------- #
+# 카운팅 공개 / 비공개
+# ---------------------------------------------------------------------- #
+def test_counting_data_is_withheld_when_disabled():
+    engine = make_engine(show_counting=False)
+    start(engine, card_a=4, card_b=9)
+
+    view = engine.view(0)
+    assert view["showCounting"] is False
+    assert view["unseenCounts"] is None
+    assert view["deckRemaining"] is None
+
+
+def test_log_hides_card_numbers_when_counting_disabled():
+    engine = make_engine(show_counting=False)
+    start(engine, card_a=4, card_b=9)
+    engine.turn = 0
+    engine.apply_action(0, Action.CALL.value)
+    engine.apply_action(1, Action.CALL.value)
+
+    texts = " ".join(entry["text"] for entry in engine.log)
+    assert "쇼다운" in texts
+    assert "4" not in texts and "9" not in texts   # 카드 숫자가 남지 않는다
+    assert "(20장)" not in texts                    # 덱 장수도 숨긴다
+
+
+def test_log_shows_card_numbers_when_counting_enabled():
+    engine = make_engine(show_counting=True)
+    start(engine, card_a=4, card_b=9)
+    engine.turn = 0
+    engine.apply_action(0, Action.CALL.value)
+    engine.apply_action(1, Action.CALL.value)
+
+    showdown = next(e for e in engine.log if e["kind"] == "showdown")
+    assert "4" in showdown["text"] and "9" in showdown["text"]
+
+
+def test_penalty_log_masks_the_card_name_when_counting_disabled():
+    engine = make_engine(show_counting=False)
+    start(engine, card_a=10, card_b=3)
+    engine.turn = 0
+    engine.apply_action(0, Action.DIE.value)
+
+    penalty_log = next(e for e in engine.log if e["kind"] == "penalty")
+    assert "최대 카드" in penalty_log["text"]
+    assert "10 카드" not in penalty_log["text"]
+
+
+# ---------------------------------------------------------------------- #
+# 로그 일련번호
+# ---------------------------------------------------------------------- #
+def test_log_ids_keep_increasing_after_trimming():
+    """로그를 잘라내도 id 는 되돌아가지 않아야 한다.
+
+    클라이언트가 '새 로그'를 판별하는 기준이라, 값이 고정되면
+    효과음 같은 파생 동작이 전부 멎는다.
+    """
+    engine = make_engine()
+    for i in range(400):
+        engine.note(f"메시지 {i}")
+
+    ids = [entry["id"] for entry in engine.log]
+    assert len(engine.log) == 200          # 잘라내기는 동작한다
+    assert ids == sorted(ids)              # 단조 증가
+    assert len(set(ids)) == len(ids)       # 중복 없음
+    assert ids[-1] > 200
 
 
 # ---------------------------------------------------------------------- #
@@ -150,16 +282,15 @@ def test_draw_carries_pot_to_next_round():
     assert engine.chips == [16, 16]
 
 
-def test_showdown_reveals_cards_for_counting():
+def test_showdown_reveals_cards():
     engine = make_engine()
     start(engine, card_a=4, card_b=9)
     engine.turn = 0
     engine.apply_action(0, Action.CALL.value)   # 체크
     engine.apply_action(1, Action.CALL.value)   # 체크 → 쇼다운
 
-    assert engine.revealed[4] == 1
-    assert engine.revealed[9] == 1
     assert engine.last_result["revealed"] is True
+    assert engine.last_result["cards"] == [4, 9]
 
 
 # ---------------------------------------------------------------------- #
@@ -204,20 +335,8 @@ def test_check_check_goes_to_showdown():
 def test_reshuffle_when_deck_below_two():
     engine = make_engine(start_chips=500, ante=1)
     engine.deck = [3]
-    engine.revealed.update([5, 5])
     engine.start_round()
     assert len(engine.deck) == 18          # 리셔플 20장 - 2장 배분
-    assert sum(engine.revealed.values()) == 0
-
-
-def test_unseen_counts_excludes_revealed_and_visible():
-    engine = make_engine()
-    engine.revealed.update([7, 7, 2])
-    counts = engine.unseen_counts(known_opponent_card=3)
-    assert counts[7] == 0
-    assert counts[2] == 1
-    assert counts[3] == 1
-    assert sum(counts.values()) == 20 - 3 - 1
 
 
 # ---------------------------------------------------------------------- #

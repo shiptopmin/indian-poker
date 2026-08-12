@@ -48,6 +48,13 @@ export interface GameConfig {
   penaltyCard: number
   penaltyChips: number
   turnSeconds: number
+  showCounting: boolean
+}
+
+export interface Persona {
+  key: string
+  label: string
+  description: string
 }
 
 export interface GameState {
@@ -69,9 +76,10 @@ export interface GameState {
   raisesUsed: number
   maxRaises: number
   legalActions: string[]
-  deckRemaining: number
-  revealedCounts: Record<string, number>
-  unseenCounts: Record<string, number>
+  /** 카운팅 표시를 끄면 서버가 아예 보내지 않는다 */
+  showCounting: boolean
+  deckRemaining: number | null
+  unseenCounts: Record<string, number> | null
   lastResult: LastResult | null
   winner: number | null
   log: LogEntry[]
@@ -82,6 +90,8 @@ export interface GameState {
   roomId: string
   mode: Mode
   difficulty: Difficulty | null
+  /** 게임이 끝난 뒤에만 내려온다 (싱글 플레이 전용) */
+  opponentPersona: Persona | null
   seats: SeatInfo[]
 }
 
@@ -90,6 +100,7 @@ export interface RoomOptions {
   ante: number
   maxRaises: number
   turnSeconds: number
+  showCounting: boolean
 }
 
 export const DEFAULT_OPTIONS: RoomOptions = {
@@ -97,6 +108,7 @@ export const DEFAULT_OPTIONS: RoomOptions = {
   ante: 1,
   maxRaises: 4,
   turnSeconds: 30,
+  showCounting: true,
 }
 
 export const DIFFICULTY_META: Record<

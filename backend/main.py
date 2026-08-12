@@ -59,6 +59,7 @@ class RoomOptions(BaseModel):
     ante: int = Field(default=1, ge=1, le=10)
     maxRaises: int = Field(default=4, ge=1, le=10)
     turnSeconds: int = Field(default=30, ge=10, le=120)
+    showCounting: bool = True
 
     def to_config(self) -> GameConfig:
         return GameConfig(
@@ -66,6 +67,7 @@ class RoomOptions(BaseModel):
             ante=self.ante,
             max_raises=self.maxRaises,
             turn_seconds=self.turnSeconds,
+            show_counting=self.showCounting,
         )
 
 
@@ -173,6 +175,7 @@ async def ws_single(
     ante: int = Query(1, ge=1, le=10),
     maxRaises: int = Query(4, ge=1, le=10),
     turnSeconds: int = Query(30, ge=10, le=120),
+    showCounting: bool = Query(True),
 ):
     await ws.accept()
 
@@ -180,7 +183,11 @@ async def ws_single(
         difficulty = "normal"
 
     config = GameConfig(
-        start_chips=startChips, ante=ante, max_raises=maxRaises, turn_seconds=turnSeconds
+        start_chips=startChips,
+        ante=ante,
+        max_raises=maxRaises,
+        turn_seconds=turnSeconds,
+        show_counting=showCounting,
     )
     session = manager.create_single(config, difficulty)
 

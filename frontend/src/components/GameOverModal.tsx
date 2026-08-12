@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Home, RotateCcw, Trophy } from 'lucide-react'
+import { Drama, Home, RotateCcw, Trophy } from 'lucide-react'
 import type { GameState } from '../types'
 
 interface Props {
@@ -68,6 +68,28 @@ export function GameOverModal({ state, onRematch, onHome }: Props) {
                   ? '상대 칩을 모두 획득하여 최종 승리했습니다!'
                   : `${state.names[opp]} 님에게 모든 칩을 잃었습니다.`}
             </p>
+
+            {/* 이번 판 AI 성격 (싱글 전용, 끝난 뒤에만 공개) */}
+            {state.opponentPersona && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3 }}
+                className="mt-5 rounded-xl border border-violet-400/30 bg-violet-500/10 p-4 text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <Drama className="h-4 w-4 shrink-0 text-violet-300" />
+                  <span className="text-sm">
+                    이번 상대는{' '}
+                    <b className="text-violet-200">「{state.opponentPersona.label}」</b>
+                    이었습니다
+                  </span>
+                </div>
+                <p className="mt-1.5 pl-6 text-xs leading-relaxed text-slate-400">
+                  {state.opponentPersona.description}
+                </p>
+              </motion.div>
+            )}
 
             {/* 전적 */}
             <div className="mt-6 overflow-hidden rounded-xl border border-white/10">
