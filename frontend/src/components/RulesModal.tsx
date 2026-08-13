@@ -115,6 +115,10 @@ export function RulesModal({ open, onClose }: Props) {
             <button onClick={onClose} className="btn-gold mt-6 w-full">
               확인
             </button>
+
+            <p className="mt-4 text-center text-[11px] leading-relaxed text-slate-600">
+              tvN 「더 지니어스」의 인디언 포커 룰을 기반으로 제작한 팬 프로젝트입니다.
+            </p>
           </motion.div>
         </motion.div>
       )}

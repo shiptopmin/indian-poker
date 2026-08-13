@@ -315,9 +315,7 @@ export function Lobby() {
           </AnimatePresence>
         </div>
 
-        <p className="mt-6 text-center text-xs leading-relaxed text-slate-600">
-          tvN 「더 지니어스」의 인디언 포커 룰을 기반으로 제작한 팬 프로젝트입니다.
-        </p>
+        <Epigraph />
       </div>
 
       <RulesModal open={showRules} onClose={() => setShowRules(false)} />
@@ -396,6 +394,35 @@ function NumberField({
       />
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
+  )
+}
+
+/** 접속할 때마다 둘 중 하나가 뜬다. */
+const QUOTES = [
+  {
+    ko: '포커는 카드가 아니라, 사람과 상대하는 게임이다.',
+    en: 'Poker is played with men, not with cards.',
+    author: '도일 브런슨',
+  },
+  {
+    ko: '인생은 좋은 카드를 잡는 것이 아니라, 때로는 나쁜 카드로도 게임을 멋지게 이끌어가는 것이다.',
+    en: 'Life is not a matter of holding good cards, but sometimes, playing a poor hand well.',
+    author: '잭 런던',
+  },
+]
+
+function Epigraph() {
+  // 마운트 시 한 번만 뽑는다. 리렌더마다 바뀌면 산만하다.
+  const [quote] = useState(() => QUOTES[Math.floor(Math.random() * QUOTES.length)])
+
+  return (
+    <figure className="mx-auto mt-7 max-w-md text-center">
+      <blockquote className="text-[13px] leading-relaxed text-slate-400">{quote.ko}</blockquote>
+      <figcaption className="mt-1.5 text-[11px] italic leading-relaxed text-slate-600">
+        {quote.en}
+        <span className="not-italic"> — {quote.author}</span>
+      </figcaption>
+    </figure>
   )
 }
 
